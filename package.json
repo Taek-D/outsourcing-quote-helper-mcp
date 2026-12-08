@@ -1,0 +1,22 @@
+{
+  "name": "outsourcing-quote-helper",
+  "version": "1.1.0",
+  "description": "외주 견적 도우미 MCP 서버: 요청서 → 기능·공수·KOSA 평균임금 기준 금액·영업일 일정·위험·확인 질문·견적서 (Streamable HTTP + stdio)",
+  "type": "module",
+  "main": "src/mcp.js",
+  "bin": { "outsourcing-quote-helper": "src/stdio.js" },
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node src/server.js",
+    "start:stdio": "node src/stdio.js",
+    "test": "node --test test/unit.test.mjs && node test/scenarios.mjs",
+    "test:unit": "node --test test/unit.test.mjs",
+    "scenarios": "node test/scenarios.mjs",
+    "golden:update": "node test/scenarios.mjs --update"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.6.7"
+  }
+}
