@@ -10,16 +10,16 @@ export const SERVER_NAME = 'outsourcing-quote-helper';
 const SVC = 'Outsourcing Quote Helper(외주 견적 도우미)';
 const FEATURE_IDS = FEATURES.filter((f) => !f.always).map((f) => f.id);
 
-const PLATFORM = z.string().optional().describe('web(웹) | app(모바일 앱) | web_app(웹+앱). 기본 web. match_features의 suggested_platform을 그대로 넣는다');
+const PLATFORM = z.string().optional().describe('web(웹) | app(모바일 앱) | web_app(웹+앱). 기본 web. match_features의 suggested_platform과 같은 값');
 const DESIGN = z.string().optional().describe('custom(맞춤 디자인, 기본) | template(템플릿 활용)');
-const FIDS = z.array(z.string()).optional().describe(`기능 id 목록(match_features의 feature_ids). 한국어 기능 이름도 받는다. 가능한 id: ${FEATURE_IDS.join(', ')}`);
+const FIDS = z.array(z.string()).optional().describe(`기능 id 목록(match_features의 feature_ids와 같은 형식). 한국어 기능 이름도 받는다. 가능한 id: ${FEATURE_IDS.join(', ')}`);
 const CUSTOM = z.array(z.object({
   name: z.string().describe('작업 이름(1~40자)'),
   dev_days: z.number().optional().describe('개발 공수(인·일)'),
   design_days: z.number().optional().describe('디자인 공수(인·일)'),
   pm_days: z.number().optional().describe('기획·관리 공수(인·일)'),
   qa_days: z.number().optional().describe('테스트 공수(인·일)'),
-})).optional().describe('카탈로그에 없는 작업을 공수와 함께 직접 넣는다(최대 10개). 예: [{"name":"POS 연동","dev_days":5,"qa_days":1}]');
+})).optional().describe('카탈로그에 없는 작업과 그 공수(최대 10개). 예: [{"name":"POS 연동","dev_days":5,"qa_days":1}]');
 
 const RO = { readOnlyHint: true, destructiveHint: false, openWorldHint: false, idempotentHint: true };
 
@@ -41,14 +41,14 @@ export function buildServer() {
 
   server.registerTool('match_features', {
     title: '요청서에서 기능 찾기',
-    description: `${SVC}: Reads a Korean outsourcing request (요청서 원문) and returns catalog feature ids with evidence keywords, features the client said they do NOT need or want later (excluded), a suggested platform (web/app/web_app), and any budget or deadline written in the text. Rule-based and deterministic. Call this first. 요청서 원문을 넣으면 기능 id, 빼 달라고 한 기능, 추천 플랫폼, 예산·기한을 돌려준다.`,
+    description: `${SVC}: Reads a Korean outsourcing request (요청서 원문) and returns catalog feature ids with evidence keywords, features the client said they do NOT need or want later (excluded), a suggested platform (web/app/web_app), and any budget or deadline written in the text. Rule-based and deterministic. Text taken from the request is sanitized and shortened. 요청서 원문을 넣으면 기능 id, 빼 달라고 한 기능, 추천 플랫폼, 예산·기한을 돌려준다.`,
     inputSchema: { request_text: z.string().describe('요청서·문의 메시지 원문(5,000자 이내)') },
     annotations: { title: '요청서에서 기능 찾기', ...RO },
   }, wrap(matchFeatures, fmtMatch));
 
   server.registerTool('list_feature_catalog', {
     title: '기능 카탈로그 보기',
-    description: `${SVC}: Lists the standard feature catalog (id, Korean name, category, base person-days, dependencies, keywords). Use it when the user adds or removes a feature that match_features missed. 표준 기능 목록과 기본 공수를 보여 준다.`,
+    description: `${SVC}: Lists the standard feature catalog (id, Korean name, category, base person-days, dependencies, keywords), optionally filtered by category. 표준 기능 목록과 기본 공수를 보여 준다.`,
     inputSchema: { category: z.string().optional().describe('분류로 거르기: 화면, 회원, 콘텐츠, 커머스, 예약, 연동, 소통, 관리, 공통, AI, 앱') },
     annotations: { title: '기능 카탈로그 보기', ...RO },
   }, wrap(listFeatureCatalog, fmtCatalog));
@@ -78,7 +78,7 @@ export function buildServer() {
   server.registerTool('check_missing_info', {
     title: '계약 전 확인 질문 만들기',
     description: `${SVC}: Builds the questions to ask the client before fixing a quote, ordered by priority (top 8 first), per selected feature plus general ones (budget, design reference, maintenance, ownership). General questions already answered in request_text are skipped. 계약 전에 물어볼 질문을 우선순위대로 만든다.`,
-    inputSchema: { feature_ids: FIDS, request_text: z.string().optional().describe('요청서 원문(선택). 이미 답이 있는 일반 질문을 빼는 데 쓴다') },
+    inputSchema: { feature_ids: FIDS, request_text: z.string().optional().describe('요청서 원문(선택). 이미 답이 있는 일반 질문을 거르는 데만 쓰이고 결과에는 다시 나오지 않음') },
     annotations: { title: '계약 전 확인 질문 만들기', ...RO },
   }, wrap(checkMissingInfo, fmtQuestions));
 
@@ -92,14 +92,14 @@ export function buildServer() {
       custom_items: CUSTOM,
       quote_amount: z.number().optional().describe('받은 견적 총액(원, 부가세 별도). 300만 원 → 3000000'),
       quote_days: z.number().optional().describe('받은 견적의 기간(영업일)'),
-      quote_text: z.string().optional().describe('받은 견적서 본문(선택). 빠진 기능과 계약 조건을 찾는 데 쓴다'),
+      quote_text: z.string().optional().describe('받은 견적서 본문(선택). 빠진 기능과 계약 조건 확인에만 쓰이고 결과에는 다시 나오지 않음'),
     },
     annotations: { title: '받은 견적 점검', ...RO },
   }, wrap(reviewQuote, fmtReview));
 
   server.registerTool('render_quote', {
     title: '견적서 초안 만들기',
-    description: `${SVC}: Writes a ready-to-send quote. Returns one price and one schedule, a short message to paste into a messenger or email, and a markdown quote with line items, phase schedule, role staffing, exclusions, risks, questions and the wage source. price_basis: low(25th pct) / avg / high(75th pct). 바로 보낼 견적 메시지와 견적서 본문을 만든다.`,
+    description: `${SVC}: Writes a ready-to-send quote. Returns one price and one schedule, a short message to paste into a messenger or email, and a markdown quote with line items, phase schedule, role staffing, exclusions, risks, questions and the wage source. price_basis: low(25th pct) / avg / high(75th pct). project_name and client_name are sanitized. 바로 보낼 견적 메시지와 견적서 본문을 만든다.`,
     inputSchema: {
       project_name: z.string().optional().describe('프로젝트 이름(60자 이내)'),
       client_name: z.string().optional().describe('받는 분(선택)'),

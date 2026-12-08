@@ -11,11 +11,11 @@ export function fmtMatch(r) {
   else L.push('- 없음');
   if (r.excluded_features.length) {
     L.push('', '## 빼 달라고 한 기능(계산 제외)');
-    for (const f of r.excluded_features) L.push(`- ${f.name} (\`${f.id}\`) - ${f.reason}: "${f.phrase}"`);
+    for (const f of r.excluded_features) L.push(`- ${f.name} (\`${f.id}\`) - ${f.reason}${f.phrase ? `: "${f.phrase}"` : ''}`);
   }
   L.push('', `- 추천 플랫폼: ${r.suggested_platform_label} (\`${r.suggested_platform}\`)`);
-  if (r.budget_won) L.push(`- 요청서의 예산: ${manwon(r.budget_won)} ("${r.budget_text}") → budget_won=${r.budget_won}`);
-  if (r.deadline_text) L.push(`- 요청서의 기한: "${r.deadline_text}"${r.deadline_business_days ? ` → deadline_business_days=${r.deadline_business_days}` : ''}${r.deadline_note ? ` (${r.deadline_note})` : ''}`);
+  if (r.budget_won) L.push(`- 요청서의 예산: ${manwon(r.budget_won)}${r.budget_text ? ` ("${r.budget_text}")` : ''} → budget_won=${r.budget_won}`);
+  if (r.deadline_text || r.deadline_business_days) L.push(`- 요청서의 기한: ${r.deadline_text ? `"${r.deadline_text}"` : ''}${r.deadline_business_days ? ` → deadline_business_days=${r.deadline_business_days}` : ''}${r.deadline_note ? ` (${r.deadline_note})` : ''}`);
   L.push(`- feature_ids: ${JSON.stringify(r.feature_ids)}`);
   L.push('', `다음 단계: ${r.next_step}`);
   return L.join('\n');

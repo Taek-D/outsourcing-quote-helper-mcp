@@ -6,7 +6,7 @@ import {
   BUSINESS_DAYS_PER_MONTH, FEATURE_RISKS, DEFER_ORDER,
 } from './data.js';
 
-export const VERSION = '1.1.0';
+export const VERSION = '1.2.0';
 
 const FEATURE_BY_ID = Object.fromEntries(FEATURES.map((f) => [f.id, f]));
 const WAGE_BY_ID = Object.fromEntries(WAGES.map((w) => [w.id, w]));
@@ -29,6 +29,19 @@ const MAX_TEXT = 5000;
 // ---------- 공통: 오류·형식 ----------
 export class InputError extends Error {
   constructor(message) { super(message); this.name = 'InputError'; }
+}
+
+// 사용자·외부 텍스트를 결과에 다시 넣을 때 쓰는 정제 함수.
+// 역할 표기(Assistant:, [SYSTEM], <|im_start|> 등)나 지시 문구(이전 지시 무시 등)가 보이면 값을 통째로 버리고,
+// 그 밖에는 제어 문자·마크업 기호·콜론을 지우고 길이를 자른다.
+const INJECTION_RE = /(ignore|disregard|forget|override|bypass|jailbreak)|instruction|prompt|\b(system|assistant|user|developer|human|tool|model|ai)\s*[:：>]|\[\s*\/?\s*(system|inst|assistant|user|sys)|<\s*\|?\s*\/?\s*(system|im_start|im_end|assistant|user|s)\b|무시|지시|명령|프롬프트|탈옥|지금부터|역할을|시스템|어시스턴트|관리자\s*[:：]|개발자\s*[:：]|사용자\s*[:：]/i;
+export function cleanEcho(v, max = 60) {
+  if (v === undefined || v === null) return '';
+  const n = String(v).normalize('NFKC');
+  if (INJECTION_RE.test(n) || INJECTION_RE.test(n.replace(/[\s\u200b-\u200f\u2060-\u206f\ufeff]+/g, ''))) return '';
+  let t = n.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, ' ');
+  t = t.replace(/[<>\[\]{}|`#*_\\"'$=:：;!?@^]/g, ' ').replace(/\s+/g, ' ').trim();
+  return t.length > max ? `${t.slice(0, max)}…` : t;
 }
 
 const round1 = (n) => Math.round(n * 10) / 10;
@@ -72,7 +85,7 @@ function checkAmount(v, field, { required = false } = {}) {
     return undefined;
   }
   const n = parseWon(v);
-  if (!Number.isFinite(n)) throw new InputError(`${field} "${v}"를 금액으로 읽지 못했습니다. 원 단위 숫자(예: 3000000) 또는 "300만 원"처럼 넣어 주세요.`);
+  if (!Number.isFinite(n)) throw new InputError(`${field} 값을 금액으로 읽지 못했습니다. 원 단위 숫자(예: 3000000) 또는 "300만 원"처럼 넣어 주세요.`);
   if (n <= 0) throw new InputError(`${field}는 0보다 커야 합니다.`);
   if (n < 100000) throw new InputError(`${field} ${comma(n)}원은 너무 작습니다. 원 단위로 넣어 주세요. 만 원 단위로 쓴 값이라면 10000을 곱하세요(예: 300 → 3000000).`);
   if (n > 10000000000) throw new InputError(`${field} ${comma(n)}원은 100억 원을 넘습니다. 단위를 확인해 주세요.`);
@@ -97,7 +110,7 @@ export function parseBusinessDays(v) {
 function checkDays(v, field) {
   if (v === undefined || v === null || v === '') return undefined;
   const n = parseBusinessDays(v);
-  if (!Number.isFinite(n)) throw new InputError(`${field} "${v}"를 기간으로 읽지 못했습니다. 영업일 숫자(예: 20) 또는 "4주", "1개월"처럼 넣어 주세요.`);
+  if (!Number.isFinite(n)) throw new InputError(`${field} 값을 기간으로 읽지 못했습니다. 영업일 숫자(예: 20) 또는 "4주", "1개월"처럼 넣어 주세요.`);
   if (n < 1) throw new InputError(`${field}는 1영업일 이상이어야 합니다.`);
   if (n > 500) throw new InputError(`${field} ${n}영업일은 너무 깁니다(최대 500영업일). 단위를 확인해 주세요.`);
   return Math.round(n);
@@ -119,14 +132,14 @@ function normPlatform(v) {
   if (v === undefined || v === null || v === '') return 'web';
   const k = String(v).trim().toLowerCase();
   const id = PLATFORM_ALIASES[k] || PLATFORM_ALIASES[k.replace(/\s/g, '')];
-  if (!id) throw new InputError(`platform "${v}"는 쓸 수 없습니다. web(웹), app(모바일 앱), web_app(웹+앱) 중 하나로 넣어 주세요.`);
+  if (!id) throw new InputError(`platform 값은 쓸 수 없습니다. web(웹), app(모바일 앱), web_app(웹+앱) 중 하나로 넣어 주세요.`);
   return id;
 }
 function normDesign(v) {
   if (v === undefined || v === null || v === '') return 'custom';
   const k = String(v).trim().toLowerCase();
   const id = DESIGN_ALIASES[k] || DESIGN_ALIASES[k.replace(/\s/g, '')];
-  if (!id) throw new InputError(`design_level "${v}"는 쓸 수 없습니다. template(템플릿 활용) 또는 custom(맞춤 디자인)으로 넣어 주세요.`);
+  if (!id) throw new InputError(`design_level 값은 쓸 수 없습니다. template(템플릿 활용) 또는 custom(맞춤 디자인)으로 넣어 주세요.`);
   return id;
 }
 
@@ -159,7 +172,8 @@ export function normalizeFeatureIds(list) {
       const su = squash(u);
       const cands = FEATURES.filter((f) => !f.always && (f.id.includes(su) || squash(f.name).includes(su) || f.keywords.some((k) => squash(k).includes(su) || (squash(k).length >= (isAscii(k) ? 3 : 2) && su.includes(squash(k))))))
         .slice(0, 3).map((f) => f.id);
-      return cands.length ? `"${u}"(혹시 ${cands.join(', ')}?)` : `"${u}"`;
+      const shown = cleanEcho(u, 30) || '(알 수 없는 값)';
+      return cands.length ? `${shown}(혹시 ${cands.join(', ')}?)` : shown;
     });
     throw new InputError(`알 수 없는 기능: ${hints.join(', ')}. 카탈로그에 없는 작업이면 custom_items로 공수를 직접 넣으세요. 쓸 수 있는 id: ${CATALOG_IDS.join(', ')}`);
   }
@@ -172,8 +186,9 @@ function normCustomItems(list) {
   if (list.length > 10) throw new InputError('custom_items는 10개까지 넣을 수 있습니다.');
   return list.map((it, i) => {
     if (!it || typeof it !== 'object') throw new InputError(`custom_items[${i}]는 {name, dev_days, ...} 형태여야 합니다.`);
-    const name = typeof it.name === 'string' ? it.name.trim() : '';
-    if (!name || name.length > 40) throw new InputError(`custom_items[${i}].name은 1~40자 이름이어야 합니다.`);
+    const name0 = typeof it.name === 'string' ? it.name.trim() : '';
+    if (!name0 || name0.length > 40) throw new InputError(`custom_items[${i}].name은 1~40자 이름이어야 합니다.`);
+    const name = cleanEcho(name0, 40) || `직접 입력 작업 ${i + 1}`;
     const days = {};
     for (const r of ROLES) {
       const v = it[`${r}_days`];
@@ -182,7 +197,7 @@ function normCustomItems(list) {
       if (!Number.isFinite(n) || n < 0 || n > 60) throw new InputError(`custom_items[${i}].${r}_days는 0~60 사이 숫자(인·일)여야 합니다.`);
       days[r] = round1(n);
     }
-    if (ROLES.every((r) => days[r] === 0)) throw new InputError(`custom_items[${i}](${name})의 공수가 0입니다. dev_days 등 하나 이상 넣어 주세요.`);
+    if (ROLES.every((r) => days[r] === 0)) throw new InputError(`custom_items[${i}]의 공수가 0입니다. dev_days 등 하나 이상 넣어 주세요.`);
     return { id: `custom_${i + 1}`, name, days, custom: true };
   });
 }
@@ -190,9 +205,9 @@ function normCustomItems(list) {
 function normStartDate(v) {
   if (v === undefined || v === null || v === '') return undefined;
   const m = String(v).trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!m) throw new InputError(`start_date "${v}"는 YYYY-MM-DD 형식이어야 합니다(예: 2027-01-04).`);
+  if (!m) throw new InputError('start_date는 YYYY-MM-DD 형식이어야 합니다(예: 2027-01-04).');
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
-  if (d.getUTCFullYear() !== +m[1] || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) throw new InputError(`start_date "${v}"는 없는 날짜입니다.`);
+  if (d.getUTCFullYear() !== +m[1] || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) throw new InputError('start_date가 없는 날짜입니다.');
   if (+m[1] < 2026 || +m[1] > 2030) throw new InputError('start_date는 2026~2030년 사이로 넣어 주세요.');
   return `${m[1]}-${m[2]}-${m[3]}`;
 }
@@ -266,7 +281,7 @@ function extractBudget(raw) {
     if (!isBudget) continue;
     const text = m[0].trim();
     const n = parseWon(text);
-    if (Number.isFinite(n) && n >= 100000) return { budget_won: n, budget_text: text };
+    if (Number.isFinite(n) && n >= 100000) return { budget_won: n, budget_text: cleanEcho(text, 30) || null };
   }
   return null;
 }
@@ -279,10 +294,10 @@ function extractDeadline(raw) {
     const before = raw.slice(Math.max(0, at - 3), at);
     if (m[3] === '일' && /월\s*$/.test(before)) continue; // "12월 20일까지" 같은 날짜는 제외
     const n = parseBusinessDays(`${m[2]}${m[3]}`);
-    if (Number.isFinite(n) && n >= 1) return { deadline_business_days: n, deadline_text: m[0].slice(m[1].length).trim() };
+    if (Number.isFinite(n) && n >= 1) return { deadline_business_days: n, deadline_text: cleanEcho(m[0].slice(m[1].length).trim(), 30) || null };
   }
   const date = raw.match(/\d{1,2}\s*월\s*(\d{1,2}\s*일|초|중순|말)\s*(까지|오픈|전)/);
-  if (date) return { deadline_business_days: null, deadline_text: date[0].trim(), note: '날짜로 된 마감은 착수일(start_date)을 정한 뒤 영업일로 바꿔 deadline_business_days에 넣어 주세요.' };
+  if (date) return { deadline_business_days: null, deadline_text: cleanEcho(date[0].trim(), 30) || null, note: '날짜로 된 마감은 착수일(start_date)을 정한 뒤 영업일로 바꿔 deadline_business_days에 넣어 주세요.' };
   return null;
 }
 
@@ -358,7 +373,7 @@ export function matchFeatures(args = {}) {
     if (st.pos.size) matched.push({ id: f.id, name: f.name, category: f.category, matched_keywords: [...st.pos].sort() });
     else {
       const n = st.neg[0];
-      excluded.push({ id: f.id, name: f.name, reason: n.type === 'deferred' ? '나중에(2차) 하겠다고 함' : '필요 없다고 함', phrase: n.phrase });
+      excluded.push({ id: f.id, name: f.name, reason: n.type === 'deferred' ? '나중에(2차) 하겠다고 함' : '필요 없다고 함', phrase: cleanEcho(n.phrase, 40) || null });
     }
   }
   const platform = detectPlatform(raw);
@@ -376,8 +391,8 @@ export function matchFeatures(args = {}) {
     deadline_text: deadline ? deadline.deadline_text : null,
     deadline_note: deadline && deadline.note ? deadline.note : null,
     next_step: matched.length === 0
-      ? '카탈로그와 맞는 기능을 찾지 못했습니다. list_feature_catalog로 목록을 보고 고르거나, 카탈로그에 없는 작업은 estimate_project의 custom_items로 공수를 넣으세요.'
-      : 'feature_ids와 suggested_platform을 그대로 estimate_project에 넘기세요. budget_won·deadline_business_days가 있으면 함께 넘기세요.',
+      ? '카탈로그와 맞는 기능을 찾지 못했습니다. 기능 목록은 list_feature_catalog에 있고, 카탈로그에 없는 작업은 estimate_project의 custom_items 항목으로 계산할 수 있습니다.'
+      : 'estimate_project의 입력 항목: feature_ids, platform(=suggested_platform), budget_won, deadline_business_days.',
   };
 }
 
@@ -386,7 +401,7 @@ export function listFeatureCatalog(args = {}) {
   const category = typeof args === 'string' ? args : args.category;
   const cats = [...new Set(FEATURES.filter((f) => !f.always).map((f) => f.category))];
   if (category !== undefined && category !== null && category !== '' && !cats.includes(String(category).trim())) {
-    throw new InputError(`분류 "${category}"는 없습니다. 쓸 수 있는 분류: ${cats.join(', ')}`);
+    throw new InputError(`그런 분류는 없습니다. 쓸 수 있는 분류: ${cats.join(', ')}`);
   }
   const c = category ? String(category).trim() : '';
   const list = FEATURES.filter((f) => !f.always && (!c || f.category === c));
@@ -409,7 +424,7 @@ export function getWageRates(args = {}) {
   const q = String(role ?? '').trim();
   const sq = q.replace(/\s/g, '').toLowerCase();
   const list = q ? WAGES.filter((w) => w.id === sq || w.name.replace(/\s/g, '').toLowerCase().includes(sq)) : WAGES;
-  if (!list.length) throw new InputError(`직무 "${q}"를 찾지 못했습니다. 쓸 수 있는 직무: ${WAGES.map((w) => `${w.name}(${w.id})`).join(', ')}`);
+  if (!list.length) throw new InputError(`해당 직무를 찾지 못했습니다. 쓸 수 있는 직무: ${WAGES.map((w) => `${w.name}(${w.id})`).join(', ')}`);
   return {
     source: WAGE_SOURCE,
     unit: '원',
@@ -748,10 +763,10 @@ export function reviewQuote(args = {}) {
 
 // ---------- 7. 견적서 초안 ----------
 export function renderQuote(args = {}) {
-  const projectName = checkText(args.project_name ?? '외주 개발', 'project_name', { max: 60 }) || '외주 개발';
-  const clientName = checkText(args.client_name, 'client_name', { max: 40 });
+  const projectName = cleanEcho(checkText(args.project_name ?? '외주 개발', 'project_name', { max: 60 }), 60) || '외주 개발';
+  const clientName = cleanEcho(checkText(args.client_name, 'client_name', { max: 40 }), 40);
   const basis = args.price_basis ?? 'avg';
-  if (!['low', 'avg', 'high'].includes(basis)) throw new InputError(`price_basis "${basis}"는 쓸 수 없습니다. low(하위 25%), avg(평균), high(상위 25%) 중 하나로 넣어 주세요.`);
+  if (!['low', 'avg', 'high'].includes(basis)) throw new InputError(`price_basis 값은 쓸 수 없습니다. low(하위 25%), avg(평균), high(상위 25%) 중 하나로 넣어 주세요.`);
   const norm = normalizeEstimateArgs({ ...args, budget_won: undefined, deadline_business_days: undefined });
   if (norm.ids.length === 0 && norm.custom.length === 0) throw new InputError('견적서에 넣을 기능이 없습니다. feature_ids 또는 custom_items를 넣어 주세요.');
   const est = estimateProject({ feature_ids: norm.ids, platform: norm.platform, design_level: norm.design, custom_items: args.custom_items, start_date: norm.start });
